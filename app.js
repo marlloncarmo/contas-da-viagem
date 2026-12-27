@@ -185,8 +185,8 @@ function copiar(t, ok) {
 const num = (c) => (c ? C.numero(c) : ''), todosIds = () => pessoas().map((p) => p.id);
 function novoRasc(g) {
   const t = todosIds(), r = { id: g?.id || novoId(), novo: !g, desc: g?.desc || '', cat: g?.cat || '', data: g?.data || hoje(), total: num(g?.total), um: '', multi: false, pagou: {}, modo: g?.modo || 'igual', quem: t, valor: {}, pct: {}, partes: Object.fromEntries(t.map((p) => [p, 100])), itens: [{ n: '', v: '', quem: t }] };
-  if (!g) { r.um = souEu() || t[0] || ''; return r; }
-  const pg = Object.keys(g.pagou); r.multi = pg.length > 1; r.um = pg[0] || ''; for (const p of pg) r.pagou[p] = num(g.pagou[p]);
+  if (!g) { r.um = r.prim = souEu() || t[0] || ''; return r; }
+  const pg = Object.keys(g.pagou); r.multi = pg.length > 1; r.um = r.prim = pg[0] || ''; for (const p of pg) r.pagou[p] = num(g.pagou[p]);
   if (g.modo === 'igual') r.quem = [...g.div.quem]; else if (g.modo === 'itens') r.itens = g.div.itens.map((i) => ({ n: i.n, v: num(i.v), quem: [...i.quem] })); else if (g.modo === 'partes') r.partes = { ...g.div.v }; else for (const p in g.div.v) r[g.modo][p] = num(g.div.v[p]);
   return r;
 }
@@ -197,13 +197,13 @@ function montar(r) {
 const MODOS = [['igual', 'Igual', ''], ['valor', 'Valor', 'Digite quanto cabe a cada um.'], ['pct', '%', 'Digite a porcentagem de cada um.'], ['partes', 'Partes', 'Casal conta como 2, criança como 0,5.'], ['itens', 'Itens', 'Marque quem consumiu cada item. Os 10% entram na proporção.']];
 function naTela(r) { const l = pessoas(), tem = new Set(l.map((p) => p.id)); for (const p of [r.um, ...Object.keys(r.pagou), ...r.quem, ...Object.keys(r.valor), ...Object.keys(r.pct), ...Object.keys(r.partes), ...r.itens.flatMap((i) => i.quem)]) if (p && !tem.has(p) && regs.has(p)) { tem.add(p); l.push(regs.get(p)); } return l; }
 function telaGasto() {
-  const r = rasc, ps = naTela(r), at = document.activeElement, foco = at?.dataset?.a && F.contains(at) ? { ...at.dataset } : null;
+  const r = rasc, ps = naTela(r), at = document.activeElement, lado = F.querySelector('.fita')?.scrollLeft || 0, foco = at?.dataset?.a && F.contains(at) ? { ...at.dataset } : null;
   const quem = (p, a, on, mais = '', cl = 'cartao') => `<button type="button" class="${cl}" data-a="${a}" ${mais || `data-v="${p.id}"`} aria-pressed="${!!on}">${rosto(p)}<b>${esc(p.nome)}</b>${cl === 'cartao' ? `<span class="s" data-cota="${p.id}"></span>` : ''}</button>`;
   const cota = (p) => `<output data-cota="${p.id}"></output>`, linha = (p, meio, para = '') => `<div class="pes"><label ${para ? `for="${para}"` : ''}>${rosto(p)}${esc(p.nome)}</label>${meio}</div>`;
   const campo = (p, k, pre) => `<input id="${pre}-${p.id}" data-k="${k}" data-p="${p.id}" inputmode="decimal" autocomplete="off" placeholder="${k === 'pct' ? '0' : '0,00'}" value="${esc(r[k][p.id] || '')}">`;
   let h = `<label class="r" for="g-total">Valor</label><div class="grana"><span>R$</span><input id="g-total" data-k="total" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(r.total)}"></div><label class="r" for="g-desc">O que foi</label><input id="g-desc" data-k="desc" maxlength="80" autocomplete="off" placeholder="Ex.: almoço" value="${esc(r.desc)}">`;
   h += `<div class="tit"><h2>Quem pagou</h2><button type="button" class="tx" data-a="${r.multi ? 'umpaga' : 'multipaga'}">${r.multi ? 'Só uma pessoa pagou' : 'Mais de uma pagou'}</button></div>`;
-  h += r.multi ? ps.map((p) => linha(p, campo(p, 'pagou', 'pg'), 'pg-' + p.id)).join('') : `<div class="pils">${ps.map((p) => quem(p, 'paga', r.um === p.id, '', 'pil')).join('')}</div>`;
+  h += r.multi ? ps.map((p) => linha(p, campo(p, 'pagou', 'pg'), 'pg-' + p.id)).join('') : `<div class="pils fita">${[...ps].sort((a, b) => (b.id === r.prim) - (a.id === r.prim)).map((p) => quem(p, 'paga', r.um === p.id, '', 'pil')).join('')}</div>`;
   h += `<h2>Como dividir</h2><div class="modos">${MODOS.map(([k, n]) => `<button type="button" data-a="modo" data-v="${k}" aria-pressed="${r.modo === k}">${n}</button>`).join('')}</div><p class="s dica">${MODOS.find(([k]) => k === r.modo)[2]}</p>`;
   h += `<div class="tit"><h2>${r.modo === 'itens' ? 'Itens' : 'Quem divide'}</h2>${r.modo === 'igual' ? `<button type="button" class="tx" data-a="ninguem">${r.quem.length ? 'Desmarcar todos' : 'Marcar todos'}</button>` : ''}</div>`;
   if (r.modo === 'igual') h += `<div class="cartoes">${ps.map((p) => quem(p, 'divide', r.quem.includes(p.id))).join('')}</div><p class="s" id="cada" role="status"></p>`;
@@ -211,7 +211,7 @@ function telaGasto() {
   if (r.modo === 'partes') h += ps.map((p) => linha(p, `${cota(p)}<span class="pas"><button type="button" data-a="menos" data-p="${p.id}" aria-label="Tirar meia parte de ${esc(p.nome)}">−</button><b id="n-${p.id}">${((r.partes[p.id] || 0) / 100).toLocaleString('pt-BR')}</b><button type="button" data-a="somar" data-p="${p.id}" aria-label="Somar meia parte a ${esc(p.nome)}">+</button></span>`)).join('');
   if (r.modo === 'itens') h += r.itens.map((it, i) => `<div class="item"><div class="l"><input id="in-${i}" data-k="itn" data-i="${i}" maxlength="60" autocomplete="off" aria-label="Nome do item ${i + 1}" placeholder="Item ${i + 1}" value="${esc(it.n)}"><input id="iv-${i}" data-k="itv" data-i="${i}" inputmode="decimal" autocomplete="off" aria-label="Valor do item ${i + 1}" placeholder="0,00" value="${esc(it.v)}"><button type="button" data-a="tiraitem" data-i="${i}" aria-label="Remover item ${i + 1}">✕</button></div><div class="pils">${ps.map((p) => quem(p, 'itquem', it.quem.includes(p.id), `data-i="${i}" data-p="${p.id}"`, 'pil')).join('')}</div></div>`).join('') + `<div class="dois"><button type="button" class="bt b2" data-a="maisitem">Outro item</button><button type="button" class="bt b2" data-a="dez">Total com 10%</button></div><p class="s" id="extra" style="margin:10px 0"></p>` + ps.map((p) => linha(p, cota(p))).join('');
   h += `<h2>Categoria</h2><div class="cats">${Object.entries(CAT).map(([k, [n, d]]) => `<button type="button" data-a="cat" data-v="${k}" aria-pressed="false">${svg(d)}<span>${n}</span></button>`).join('')}</div><label class="r" for="g-data">Dia</label><input id="g-data" data-k="data" type="date" value="${r.data}">`;
-  folha('gasto', r.novo ? 'Novo gasto' : 'Editar gasto', h, '<p class="erro" id="g-erro" role="status"></p><button class="bt" data-a="salvar">Salvar gasto</button>', true); previa();
+  folha('gasto', r.novo ? 'Novo gasto' : 'Editar gasto', h, '<p class="erro" id="g-erro" role="status"></p><button class="bt" data-a="salvar">Salvar gasto</button>', true); previa(); if (lado && F.querySelector('.fita')) F.querySelector('.fita').scrollLeft = lado;
   if (foco) [...F.querySelectorAll('[data-a]')].find((e) => ['a', 'v', 'p', 'i'].every((k) => e.dataset[k] === foco[k]))?.focus({ preventScroll: true });
 }
 function previa(mostrar) {
@@ -240,6 +240,11 @@ function telaQuem() {
   folha('quem', 'Quem é você?', ps.length ? `<p class="s">Só para o app saber de quem é este celular.</p>${ps.map((p) => `<button class="lin" data-a="soueu" data-p="${p.id}">${rosto(p)}<span class="c"><b>${esc(p.nome)}</b></span>${p.id === souEu() ? '<span class="tx">É você</span>' : ''}</button>`).join('')}<label class="r" for="q-nome">Não está na lista?</label><input id="q-nome" maxlength="40" autocomplete="off" placeholder="Seu nome"><button class="bt b2" data-a="entrar">Entrar</button>`
     : `<label class="r" for="q-nome">Seu nome</label><input id="q-nome" maxlength="40" autocomplete="off"><label class="r" for="q-gente">Quem mais vai</label><textarea id="q-gente" style="font-size:16px;word-break:normal" placeholder="Um nome por linha, ou separados por vírgula"></textarea><p class="s" style="margin-top:6px">Coloque a turma toda já. Cada nome vira um cartão para marcar na hora de lançar, e cada um só toca no próprio nome quando entrar.</p><button class="bt" data-a="entrar">Começar</button>`);
 }
+// Logo depois de dizer quem é. Quem já tem chave não passa por aqui, e pular não mexe em nada.
+function telaPix() {
+  const p = regs.get(souEu()); if (!p || p.pix) return;
+  folha('pix', `Oi, ${p.nome}`, `<label class="r" for="x-pix" style="margin-top:0">Sua chave Pix, para receber</label><input id="x-pix" maxlength="80" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Celular, e-mail ou chave aleatória"><p class="s" style="margin-top:8px">Quem te dever copia a chave na hora de pagar. Quem tem o link da viagem vê a chave. Se preferir, use uma chave aleatória.</p><p class="erro" id="x-erro" role="status"></p><button class="bt" data-a="salvapix">Salvar chave</button><button class="bt b2" data-a="fechar">Deixar para depois</button><p class="s" style="margin-top:10px;text-align:center">Depois, é só tocar no seu nome lá em cima.</p>`);
+}
 function telaTurma() {
   if (!souEu()) return telaQuem();
   folha('turma', 'Turma', `${pessoas().map((p) => `<button class="lin" data-a="pessoa" data-p="${p.id}">${rosto(p)}<span class="c"><b>${esc(p.nome)}${p.id === souEu() && p.nome !== 'Você' ? ' (você)' : ''}</b><small>${p.pix ? 'Pix: ' + esc(p.pix) : 'Sem chave Pix'}</small></span><span class="tx">Editar</span></button>`).join('')}<button class="bt b2" data-a="pessoa">Adicionar pessoa</button>${PREVIA ? '' : '<button class="bt" data-a="copialink">Copiar link da viagem</button><p class="s" style="margin-top:8px">Quem tiver o link vê e muda as contas. Mande só para a turma.</p>'}<button class="tx" data-a="quem">Não sou ${esc(nome(eu))}</button>`);
@@ -258,11 +263,12 @@ const A = {
   aba: (d) => { aba = d.v; desenhar(); scrollTo(0, 0); }, fechar: () => { fechar(); }, turma: telaTurma, quem: telaQuem,
   desfazer: () => { const f = volta; $('aviso').hidePopover(); f?.(); },
   usarcodigo: () => { const c = $('cod').value.trim().toLowerCase().replace(/^.*#/, ''); if (!/^[a-z0-9-]{8,60}$/.test(c)) return avisar('Confira o código.'); location.hash = c; },
-  soueu: (d) => { eu = d.p; guardar(); fechar(); desenhar(); },
+  soueu: (d) => { eu = d.p; guardar(); fechar(); desenhar(); telaPix(); },
+  salvapix: () => { const pix = $('x-pix').value.trim(), p = regs.get(souEu()); if (!pix) { $('x-erro').textContent = 'Digite a chave ou deixe para depois.'; return $('x-pix').focus(); } fechar(); dizSalvo(gravar({ ...p, pix }), 'Chave Pix salva'); },
   entrar: () => {
     const n = $('q-nome').value.trim(); if (!n) return irPara('q-nome'); const ps = pessoas(), novos = [];
     const por = (x) => { const j = [...ps, ...novos].find((p) => C.plano(p.nome) === C.plano(x)); if (j) return j.id; const p = { id: novoId(), t: 'pessoa', nome: x.slice(0, 40), pix: '' }; novos.push(p); return p.id; };
-    eu = por(n); ($('q-gente')?.value || '').split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean).forEach(por); fechar(); gravar(...novos);
+    eu = por(n); ($('q-gente')?.value || '').split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean).forEach(por); fechar(); gravar(...novos); telaPix();
   },
   pessoa: (d) => telaPessoa(regs.get(d.p)),
   salvapessoa: (d) => { const n = $('p-nome').value.trim(), a = regs.get(d.p); if (!n) { $('p-erro').textContent = 'Coloque um nome.'; return; } if (pessoas().some((p) => p.id !== d.p && C.plano(p.nome) === C.plano(n))) { $('p-erro').textContent = 'Já tem alguém com esse nome. Coloque um sobrenome.'; return; } const pix = $('p-pix').value.trim(); fechar(); gravar({ id: a?.id || novoId(), t: 'pessoa', nome: n, pix }); },
