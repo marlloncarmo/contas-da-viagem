@@ -1,4 +1,4 @@
-# Contas da viagem
+# Contas de Cabão
 
 Página simples para dividir os gastos de uma viagem em grupo. Cada pessoa lança do próprio celular, e a página mostra quem deve para quem.
 

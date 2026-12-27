@@ -2,7 +2,7 @@
 {
 // Banco da viagem. Esta chave é pública por natureza: sem o código da viagem, o banco não devolve nada.
 const SERVIDOR = { url: 'https://sgguxyxwopkueeralvtc.supabase.co/rest/v1/rpc/sincronizar', chave: 'sb_publishable_To9NKavp3m-uPHU_h9tVIQ_i7sUZ7nU' };
-const TITULO = 'Contas da viagem', TID = 'v', DE_QUANTO_EM_QUANTO = 5000;
+const TITULO = 'Contas de Cabão', TID = 'v', DE_QUANTO_EM_QUANTO = 5000;
 
 const C = Conta, $ = (i) => document.getElementById(i);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
