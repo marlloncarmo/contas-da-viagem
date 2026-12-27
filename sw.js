@@ -1,5 +1,5 @@
 // Com internet, pega a página mais nova. Sem internet, abre a última que ficou guardada. Os dados não passam por aqui.
-const NOME = 'contas-viagem-1', ARQUIVOS = ['./', 'app.js', 'conta.js', 'manifest.webmanifest', 'icone-180.png'];
+const NOME = 'contas-viagem-2', ARQUIVOS = ['./', 'app.js', 'conta.js', 'manifest.webmanifest', 'icone-180.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(NOME).then((c) => c.addAll(ARQUIVOS.map((a) => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((l) => Promise.all(l.filter((n) => n.startsWith('contas-viagem') && n !== NOME).map((n) => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {

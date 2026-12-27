@@ -26,12 +26,14 @@ const ACERTO = '<path d="M4 8h14l-4-4M20 16H6l4 4"/>';
 // ---------- dados ----------
 const PREVIA = !!self.claude || document.documentElement.hasAttribute('data-previa'); // dentro do Claude a página não alcança o banco: vira só uma prévia
 let regs = new Map(), pend = new Map(), eu = '', seq = 0, codigo = '';
-let aba = 'gastos', busca = '', rapido = '', rasc = null, tipoFolha = '';
+let aba = 'gastos', busca = '', rasc = null, tipoFolha = '';
 let conectou = false, semRede = '', codigoRuim = false, cheia = false, semDisco = false, recusados = new Set(), salvoAs = '';
 
 const doTipo = (t) => [...regs.values()].filter((r) => r.t === t && !r.x);
 const nome = (p) => regs.get(p)?.nome || 'Alguém';
 const pessoas = () => doTipo('pessoa').sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+const CORES = ['#ff8a70', '#ffd166', '#58d6c4', '#c9b0ff', '#8fc7ff', '#ff9fc6'];
+const rosto = (p) => { const n = (p?.nome || '?').trim().split(/\s+/), i = pessoas().findIndex((x) => x.id === p?.id); return `<i class="rosto" aria-hidden="true" style="background:${CORES[Math.max(0, i) % CORES.length]}" data-l="${esc(([...n[0]][0] + (n.length > 1 ? [...n.at(-1)][0] : '')).toUpperCase())}"></i>`; };
 const souEu = () => { const p = regs.get(eu); return p && !p.x ? p.id : ''; };
 function usados() { const s = new Set(); for (const g of doTipo('gasto')) { const f = C.fechar(g); for (const p in g.pagou) s.add(p); for (const p in f.partes || {}) s.add(p); } for (const a of doTipo('acerto')) { s.add(a.de); s.add(a.para); } return s; }
 const saldos = () => C.saldos(doTipo('gasto'), doTipo('acerto'), pessoas().map((p) => p.id));
@@ -131,21 +133,13 @@ function desenhar() {
   const av = avisoEstado(); $('ex').innerHTML = av ? `<div class="avis" role="status"><div class="w"><p>${av}</p></div></div>` : '';
   if (!PREVIA && (!codigo || codigoRuim)) { $('nav').hidden = true; $('tela').innerHTML = `<h2>${codigoRuim ? 'Este código não abriu nenhuma viagem' : 'Abra pelo link do grupo'}</h2><p class="s">Toque no link que chegou no grupo da turma, ou digite aqui o código da viagem.</p><label class="r" for="cod">Código da viagem</label><input id="cod" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="bt" data-a="usarcodigo">Abrir</button>`; return; }
   $('nav').hidden = false;
-  $('nav').innerHTML = '<div>' + NAV.map((n) => (n ? `<button data-a="aba" data-v="${n[0]}" ${aba === n[0] ? 'aria-current="page"' : ''}>${svg(n[2])}${n[1]}</button>` : `<button class="mais" data-a="lancar" aria-label="Lançar gasto">${svg('<path d="M12 5v14M5 12h14"/>')}</button>`)).join('') + '</div>';
-  if (aba === 'gastos' && ['busca', 'rapido'].includes(document.activeElement?.id)) return listar();
+  $('nav').innerHTML = '<div>' + NAV.map((n) => (n ? `<button data-a="aba" data-v="${n[0]}" ${aba === n[0] ? 'aria-current="page"' : ''}>${svg(n[2])}${n[1]}</button>` : `<button class="mais" data-a="lancar"><span>${svg('<path d="M12 5v14M5 12h14"/>')}</span>Lançar</button>`)).join('') + '</div>';
+  if (aba === 'gastos' && document.activeElement?.id === 'busca') return listar();
   $('tela').innerHTML = TELAS[aba](); if (aba === 'gastos') listar();
-}
-const exNomes = () => pessoas().filter((p) => p.id !== souEu()).slice(0, 2).map((p) => p.nome.split(' ')[0]).join(', ') || 'Ana, Beto';
-// Uma linha só: "50 todos", "50 Bia, Caio - almoço", "paguei 50 Bia". Quem lança é quem pagou.
-function dizRapido() {
-  const t = rapido.trim(); if (!t) return 'Valor e quem divide. Quem lança é quem pagou.';
-  const r = C.interpretar(t, souEu(), pessoas()); if (!r) return 'Comece pelo valor, como em 50 todos.'; if (r.erro) return esc(maiusc(r.erro)) + '.';
-  if (r.acerto) return `Acerto: você pagou ${C.brl(r.acerto.v)} para ${esc(nome(r.acerto.para))}.`;
-  const g = r.gasto, q = g.quem; return `${C.brl(g.total)} para ${q.length === pessoas().length ? `todos (${q.length})` : q.map((p) => esc(nome(p))).join(', ')}: ${q.length > 1 ? 'cerca de ' + C.brl(Math.round(g.total / q.length)) + ' cada' : 'tudo'}.`;
 }
 const barras = (o, r) => { const mx = Math.max(1, ...Object.values(o)); return Object.entries(o).filter(([, v]) => v).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="barra"><span>${esc(r(k))}</span><div class="tr u"><i style="width:${(v / mx) * 100}%"></i></div><b>${C.brl(v)}</b></div>`).join(''); };
 const TELAS = {
-  gastos: () => `<label class="r" for="rapido">Lançar rápido</label><div class="grana"><input id="rapido" class="rap" value="${esc(rapido)}" maxlength="160" autocomplete="off" enterkeyhint="done" placeholder="50 todos, ou 50 ${esc(exNomes())}"><button class="bt p" data-a="rapido">Lançar</button></div><p class="s" id="r-diz" role="status" style="margin-top:6px">${dizRapido()}</p>${doTipo('gasto').length > 8 || busca ? `<input id="busca" type="search" value="${esc(busca)}" aria-label="Buscar gasto" placeholder="Buscar gasto" style="margin-top:12px">` : ''}<div id="lista"></div><p class="s" id="estado" style="margin-top:16px;text-align:center"></p>`,
+  gastos: () => `${doTipo('gasto').length > 8 || busca ? `<input id="busca" type="search" value="${esc(busca)}" aria-label="Buscar gasto" placeholder="Buscar gasto" style="margin-top:16px">` : ''}<div id="lista"></div><p class="s" id="estado" style="margin-top:16px;text-align:center"></p>`,
   saldos() {
     const s = saldos(), ids = Object.keys(s).filter((p) => s[p] || pessoas().some((x) => x.id === p)).sort((a, b) => s[b] - s[a]), mx = Math.max(1, ...ids.map((p) => Math.abs(s[p]))), t = C.simplificar(s), m = souEu(), cat = {}, cota = {};
     for (const g of doTipo('gasto')) { const f = C.fechar(g); if (f.erro) continue; const k = CAT[g.cat] ? g.cat : 'outros'; cat[k] = (cat[k] || 0) + f.base; for (const p in f.partes) cota[p] = (cota[p] || 0) + f.partes[p]; }
@@ -163,7 +157,7 @@ function listar() {
     if (r.t === 'acerto') return cab + `<button class="lin" data-a="veracerto" data-id="${r.id}"><span class="ic">${svg(ACERTO)}</span><span class="c"><b>${esc(nome(r.de))} pagou ${esc(nome(r.para))}</b><small>Acerto de contas${marca(r)}</small></span><span class="d"><b>${C.brl(r.v)}</b></span></button>`;
     const f = C.fechar(r), pg = Object.keys(r.pagou), v = f.erro || !m ? 0 : (f.pagou[m] || 0) - (f.partes[m] || 0), dentro = m && !f.erro && (f.pagou[m] || f.partes[m]);
     return cab + `<button class="lin" data-a="ver" data-id="${r.id}"><span class="ic">${svg((CAT[r.cat] || CAT.outros)[1])}</span><span class="c"><b>${esc(r.desc)}</b><small>${pg.length > 1 ? pg.length + ' pessoas pagaram' : esc(nome(pg[0])) + ' pagou'} ${C.brl(r.total)}${marca(r)}</small></span><span class="d ${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}">${f.erro ? '<small>com erro</small>' : !m ? '' : dentro ? `<small>${v > 0 ? 'te devem' : v < 0 ? 'você deve' : 'em dia'}</small><b>${C.brl(Math.abs(v))}</b>` : '<small>você não entrou</small>'}</span></button>`;
-  }).join('') || `<p class="vazio">${q ? 'Nenhum gasto com essa busca.' : !conectou && !PREVIA ? 'Abrindo a viagem…' : 'Nenhum gasto ainda.'}</p>`;
+  }).join('') || (q ? '<p class="vazio">Nenhum gasto com essa busca.</p>' : !conectou && !PREVIA ? '<p class="vazio">Abrindo a viagem…</p>' : '<div class="vazio"><p>Nenhum gasto ainda.</p><button class="bt" data-a="lancar">Lançar o primeiro gasto</button></div>');
   pintaEstado();
 }
 
@@ -190,7 +184,7 @@ function copiar(t, ok) {
 // lançar gasto
 const num = (c) => (c ? C.numero(c) : ''), todosIds = () => pessoas().map((p) => p.id);
 function novoRasc(g) {
-  const t = todosIds(), r = { id: g?.id || novoId(), novo: !g, desc: g?.desc || '', cat: g?.cat || '', data: g?.data || hoje(), total: num(g?.total), um: '', multi: false, pagou: {}, modo: g?.modo || 'igual', quem: t, valor: {}, pct: {}, partes: Object.fromEntries(t.map((p) => [p, 100])), itens: [{ n: '', v: '', quem: t }], mais: false };
+  const t = todosIds(), r = { id: g?.id || novoId(), novo: !g, desc: g?.desc || '', cat: g?.cat || '', data: g?.data || hoje(), total: num(g?.total), um: '', multi: false, pagou: {}, modo: g?.modo || 'igual', quem: t, valor: {}, pct: {}, partes: Object.fromEntries(t.map((p) => [p, 100])), itens: [{ n: '', v: '', quem: t }] };
   if (!g) { r.um = souEu() || t[0] || ''; return r; }
   const pg = Object.keys(g.pagou); r.multi = pg.length > 1; r.um = pg[0] || ''; for (const p of pg) r.pagou[p] = num(g.pagou[p]);
   if (g.modo === 'igual') r.quem = [...g.div.quem]; else if (g.modo === 'itens') r.itens = g.div.itens.map((i) => ({ n: i.n, v: num(i.v), quem: [...i.quem] })); else if (g.modo === 'partes') r.partes = { ...g.div.v }; else for (const p in g.div.v) r[g.modo][p] = num(g.div.v[p]);
@@ -200,25 +194,30 @@ function montar(r) {
   const total = C.lerValor(r.total) || 0, txt = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, C.lerValor(v) || 0]));
   return { id: r.id, t: 'gasto', desc: r.desc.trim(), cat: r.cat || C.categoria(r.desc), data: r.data || hoje(), total, pagou: r.multi ? txt(r.pagou) : { [r.um]: total }, modo: r.modo, div: r.modo === 'igual' ? { quem: r.quem } : r.modo === 'itens' ? { itens: r.itens.map((i) => ({ n: i.n, v: C.lerValor(i.v) || 0, quem: i.quem })) } : { v: r.modo === 'partes' ? r.partes : txt(r[r.modo]) } };
 }
-const MODOS = [['igual', 'Igual'], ['valor', 'Valor de cada um'], ['partes', 'Partes'], ['itens', 'Por item, com os 10%']];
-function naTela(r) { const l = pessoas(), tem = new Set(l.map((p) => p.id)); for (const p of [r.um, ...Object.keys(r.pagou), ...r.quem, ...Object.keys(r.valor), ...Object.keys(r.partes), ...r.itens.flatMap((i) => i.quem)]) if (p && !tem.has(p) && regs.has(p)) { tem.add(p); l.push(regs.get(p)); } return l; }
+const MODOS = [['igual', 'Igual', ''], ['valor', 'Valor', 'Digite quanto cabe a cada um.'], ['pct', '%', 'Digite a porcentagem de cada um.'], ['partes', 'Partes', 'Casal conta como 2, criança como 0,5.'], ['itens', 'Itens', 'Marque quem consumiu cada item. Os 10% entram na proporção.']];
+function naTela(r) { const l = pessoas(), tem = new Set(l.map((p) => p.id)); for (const p of [r.um, ...Object.keys(r.pagou), ...r.quem, ...Object.keys(r.valor), ...Object.keys(r.pct), ...Object.keys(r.partes), ...r.itens.flatMap((i) => i.quem)]) if (p && !tem.has(p) && regs.has(p)) { tem.add(p); l.push(regs.get(p)); } return l; }
 function telaGasto() {
-  const r = rasc, ps = naTela(r), chip = (a, v, t, on) => `<button type="button" data-a="${a}" data-v="${v}" aria-pressed="${!!on}">${esc(t)}</button>`, cota = (p) => `<output data-cota="${p.id}"></output>`, linha = (p, meio) => `<div class="pes"><label>${esc(p.nome)}</label>${meio}</div>`;
-  let h = `<label class="r" for="g-total">Valor</label><div class="grana"><span>R$</span><input id="g-total" data-k="total" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(r.total)}"></div><label class="r" for="g-desc">O que foi</label><input id="g-desc" data-k="desc" maxlength="80" autocomplete="off" placeholder="Ex.: almoço" value="${esc(r.desc)}"><h2>Quem pagou</h2>`;
-  if (r.multi) h += ps.map((p) => `<div class="pes"><label for="pg-${p.id}">${esc(p.nome)}</label><input id="pg-${p.id}" data-k="pagou" data-p="${p.id}" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(r.pagou[p.id] || '')}"></div>`).join('');
-  else h += `<div class="chips">${ps.map((p) => chip('paga', p.id, p.nome, r.um === p.id)).join('')}</div>`;
-  h += '<h2>Quem divide</h2>';
-  if (r.modo === 'igual') h += `<div class="chips">${ps.map((p) => chip('divide', p.id, p.nome, r.quem.includes(p.id))).join('')}</div><button type="button" class="tx" data-a="ninguem">${r.quem.length ? 'Desmarcar todos' : 'Marcar todos'}</button><p class="s" id="cada"></p>`;
-  if (r.modo === 'valor' || r.modo === 'pct') h += ps.map((p) => `<div class="pes"><label for="v-${p.id}">${esc(p.nome)}</label><input id="v-${p.id}" data-k="${r.modo}" data-p="${p.id}" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(r[r.modo][p.id] || '')}"></div>`).join('') + '<button type="button" class="tx" data-a="resto">Dividir o que falta entre os vazios</button>';
-  if (r.modo === 'partes') h += '<p class="s">Casal conta como 2, criança como 0,5.</p>' + ps.map((p) => linha(p, `${cota(p)}<span class="pas"><button type="button" data-a="menos" data-p="${p.id}" aria-label="Tirar meia parte de ${esc(p.nome)}">−</button><b id="n-${p.id}">${((r.partes[p.id] || 0) / 100).toLocaleString('pt-BR')}</b><button type="button" data-a="somar" data-p="${p.id}" aria-label="Somar meia parte a ${esc(p.nome)}">+</button></span>`)).join('');
-  if (r.modo === 'itens') h += r.itens.map((it, i) => `<div class="item"><div class="l"><input id="in-${i}" data-k="itn" data-i="${i}" maxlength="60" autocomplete="off" aria-label="Nome do item ${i + 1}" placeholder="Item ${i + 1}" value="${esc(it.n)}"><input id="iv-${i}" data-k="itv" data-i="${i}" inputmode="decimal" autocomplete="off" aria-label="Valor do item ${i + 1}" placeholder="0,00" value="${esc(it.v)}"><button type="button" data-a="tiraitem" data-i="${i}" aria-label="Remover item ${i + 1}">✕</button></div><div class="chips">${ps.map((p) => `<button type="button" data-a="itquem" data-i="${i}" data-p="${p.id}" aria-pressed="${it.quem.includes(p.id)}">${esc(p.nome)}</button>`).join('')}</div></div>`).join('') + `<div class="dois"><button type="button" class="bt b2" data-a="maisitem">Outro item</button><button type="button" class="bt b2" data-a="dez">Total com 10%</button></div><p class="s" id="extra" style="margin:10px 0"></p>` + ps.map((p) => linha(p, cota(p))).join('');
-  h += `<details id="g-mais" ${r.mais ? 'open' : ''}><summary>Mais opções</summary><label class="r">Jeito de dividir</label><div class="chips">${MODOS.map(([k, n]) => chip('modo', k, n, r.modo === k)).join('')}</div><label class="r">Pagamento</label><div class="chips">${chip('umpaga', '', 'Uma pessoa pagou', !r.multi)}${chip('multipaga', '', 'Mais de uma pagou', r.multi)}</div><label class="r">Categoria</label><div class="chips">${Object.entries(CAT).map(([k, [n]]) => chip('cat', k, n, (r.cat || C.categoria(r.desc)) === k)).join('')}</div><label class="r" for="g-data">Dia</label><input id="g-data" data-k="data" type="date" value="${r.data}"></details>`;
-  folha('gasto', r.novo ? 'Novo gasto' : 'Editar gasto', h, '<p class="erro" id="g-erro" role="status"></p><button class="bt" data-a="salvar">Salvar gasto</button>', true);
-  $('g-mais').addEventListener('toggle', (e) => { if (rasc) rasc.mais = e.target.open; }); previa();
+  const r = rasc, ps = naTela(r), at = document.activeElement, foco = at?.dataset?.a && F.contains(at) ? { ...at.dataset } : null;
+  const quem = (p, a, on, mais = '', cl = 'cartao') => `<button type="button" class="${cl}" data-a="${a}" ${mais || `data-v="${p.id}"`} aria-pressed="${!!on}">${rosto(p)}<b>${esc(p.nome)}</b>${cl === 'cartao' ? `<span class="s" data-cota="${p.id}"></span>` : ''}</button>`;
+  const cota = (p) => `<output data-cota="${p.id}"></output>`, linha = (p, meio, para = '') => `<div class="pes"><label ${para ? `for="${para}"` : ''}>${rosto(p)}${esc(p.nome)}</label>${meio}</div>`;
+  const campo = (p, k, pre) => `<input id="${pre}-${p.id}" data-k="${k}" data-p="${p.id}" inputmode="decimal" autocomplete="off" placeholder="${k === 'pct' ? '0' : '0,00'}" value="${esc(r[k][p.id] || '')}">`;
+  let h = `<label class="r" for="g-total">Valor</label><div class="grana"><span>R$</span><input id="g-total" data-k="total" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(r.total)}"></div><label class="r" for="g-desc">O que foi</label><input id="g-desc" data-k="desc" maxlength="80" autocomplete="off" placeholder="Ex.: almoço" value="${esc(r.desc)}">`;
+  h += `<div class="tit"><h2>Quem pagou</h2><button type="button" class="tx" data-a="${r.multi ? 'umpaga' : 'multipaga'}">${r.multi ? 'Só uma pessoa pagou' : 'Mais de uma pagou'}</button></div>`;
+  h += r.multi ? ps.map((p) => linha(p, campo(p, 'pagou', 'pg'), 'pg-' + p.id)).join('') : `<div class="pils">${ps.map((p) => quem(p, 'paga', r.um === p.id, '', 'pil')).join('')}</div>`;
+  h += `<h2>Como dividir</h2><div class="modos">${MODOS.map(([k, n]) => `<button type="button" data-a="modo" data-v="${k}" aria-pressed="${r.modo === k}">${n}</button>`).join('')}</div><p class="s dica">${MODOS.find(([k]) => k === r.modo)[2]}</p>`;
+  h += `<div class="tit"><h2>${r.modo === 'itens' ? 'Itens' : 'Quem divide'}</h2>${r.modo === 'igual' ? `<button type="button" class="tx" data-a="ninguem">${r.quem.length ? 'Desmarcar todos' : 'Marcar todos'}</button>` : ''}</div>`;
+  if (r.modo === 'igual') h += `<div class="cartoes">${ps.map((p) => quem(p, 'divide', r.quem.includes(p.id))).join('')}</div><p class="s" id="cada" role="status"></p>`;
+  if (r.modo === 'valor' || r.modo === 'pct') h += ps.map((p) => linha(p, (r.modo === 'pct' ? cota(p) : '') + campo(p, r.modo, 'v'), 'v-' + p.id)).join('') + '<button type="button" class="tx" data-a="resto">Dividir o que falta entre os vazios</button>';
+  if (r.modo === 'partes') h += ps.map((p) => linha(p, `${cota(p)}<span class="pas"><button type="button" data-a="menos" data-p="${p.id}" aria-label="Tirar meia parte de ${esc(p.nome)}">−</button><b id="n-${p.id}">${((r.partes[p.id] || 0) / 100).toLocaleString('pt-BR')}</b><button type="button" data-a="somar" data-p="${p.id}" aria-label="Somar meia parte a ${esc(p.nome)}">+</button></span>`)).join('');
+  if (r.modo === 'itens') h += r.itens.map((it, i) => `<div class="item"><div class="l"><input id="in-${i}" data-k="itn" data-i="${i}" maxlength="60" autocomplete="off" aria-label="Nome do item ${i + 1}" placeholder="Item ${i + 1}" value="${esc(it.n)}"><input id="iv-${i}" data-k="itv" data-i="${i}" inputmode="decimal" autocomplete="off" aria-label="Valor do item ${i + 1}" placeholder="0,00" value="${esc(it.v)}"><button type="button" data-a="tiraitem" data-i="${i}" aria-label="Remover item ${i + 1}">✕</button></div><div class="pils">${ps.map((p) => quem(p, 'itquem', it.quem.includes(p.id), `data-i="${i}" data-p="${p.id}"`, 'pil')).join('')}</div></div>`).join('') + `<div class="dois"><button type="button" class="bt b2" data-a="maisitem">Outro item</button><button type="button" class="bt b2" data-a="dez">Total com 10%</button></div><p class="s" id="extra" style="margin:10px 0"></p>` + ps.map((p) => linha(p, cota(p))).join('');
+  h += `<h2>Categoria</h2><div class="cats">${Object.entries(CAT).map(([k, [n, d]]) => `<button type="button" data-a="cat" data-v="${k}" aria-pressed="false">${svg(d)}<span>${n}</span></button>`).join('')}</div><label class="r" for="g-data">Dia</label><input id="g-data" data-k="data" type="date" value="${r.data}">`;
+  folha('gasto', r.novo ? 'Novo gasto' : 'Editar gasto', h, '<p class="erro" id="g-erro" role="status"></p><button class="bt" data-a="salvar">Salvar gasto</button>', true); previa();
+  if (foco) [...F.querySelectorAll('[data-a]')].find((e) => ['a', 'v', 'p', 'i'].every((k) => e.dataset[k] === foco[k]))?.focus({ preventScroll: true });
 }
 function previa(mostrar) {
   if (!rasc) return; const g = montar(rasc), f = C.fechar(g), d = C.dividir(g);
-  F.querySelectorAll('[data-cota]').forEach((o) => { const v = (f.erro ? d.partes : f.partes)?.[o.dataset.cota]; o.textContent = v ? C.brl(v) : ''; });
+  F.querySelectorAll('[data-cota]').forEach((o) => { const p = o.dataset.cota, v = (f.erro ? d.partes : f.partes)?.[p] ?? (g.modo === 'pct' ? Math.round((g.total * (g.div.v[p] || 0)) / 10000) : 0); o.textContent = v ? C.brl(v) : ''; });
+  F.querySelectorAll('[data-a=cat]').forEach((e) => e.setAttribute('aria-pressed', e.dataset.v === g.cat));
   if ($('cada')) $('cada').textContent = d.partes && rasc.quem.length > 1 ? `${rasc.quem.length} pessoas, cerca de ${C.brl(Math.round(g.total / rasc.quem.length))} cada.` : '';
   if ($('extra')) $('extra').textContent = d.extra > 0 ? `Serviço ou gorjeta: ${C.brl(d.extra)}, na proporção do que cada um consumiu.` : d.extra < 0 ? `Desconto: ${C.brl(-d.extra)}, na proporção do que cada um consumiu.` : '';
   let t = ''; if (f.falta) t = (f.pagadores ? 'Quem pagou: ' : '') + (f.falta > 0 ? 'faltam ' : 'passou ') + (rasc.modo === 'pct' && !f.pagadores ? C.numero(Math.abs(f.falta)) + '%' : C.brl(Math.abs(f.falta))); else if (mostrar) t = f.erro || '';
@@ -228,7 +227,7 @@ const irPara = (id) => { const e = $(id); e?.focus(); e?.scrollIntoView({ block:
 function passo(p, k) { rasc.partes[p] = Math.max(0, Math.min(2000, (rasc.partes[p] || 0) + k)); $('n-' + p).textContent = (rasc.partes[p] / 100).toLocaleString('pt-BR'); previa(); }
 
 function telaVer(id) {
-  const g = regs.get(id), f = C.fechar(g), l = (o) => Object.entries(o || {}).map(([p, v]) => `<div class="pes"><label>${esc(nome(p))}</label><output>${C.brl(v)}</output></div>`).join('');
+  const g = regs.get(id), f = C.fechar(g), l = (o) => Object.entries(o || {}).map(([p, v]) => `<div class="pes"><label>${rosto(regs.get(p))}${esc(nome(p))}</label><output>${C.brl(v)}</output></div>`).join('');
   folha('ver', g.desc, `<div class="num"><b>${C.brl(g.total)}</b><small>${diaTxt(g.data)}</small></div>${g.por ? `<p class="s">Lançado ou editado por ${esc(nome(g.por))}.</p>` : ''}<h2>Quem pagou</h2>${l(f.pagou)}<h2>Quem divide</h2>${l(f.partes)}${g.modo === 'itens' ? '<h2>Itens</h2>' + g.div.itens.map((i) => `<div class="lin"><span class="c"><b>${esc(i.n || 'Item')}</b><small>${i.quem.map((p) => esc(nome(p))).join(', ')}</small></span><span class="d">${C.brl(i.v)}</span></div>`).join('') : ''}`, `<div class="dois"><button class="bt b2 ap" data-a="apagar" data-id="${id}">Apagar</button><button class="bt" data-a="editar" data-id="${id}">Editar</button></div>`);
 }
 function telaAcerto(a) {
@@ -238,12 +237,12 @@ function telaAcerto(a) {
 function telaQuem() {
   if (!PREVIA && !conectou && !regs.size) return;
   const ps = pessoas();
-  folha('quem', 'Quem é você?', ps.length ? `<p class="s">Só para o app saber de quem é este celular.</p>${ps.map((p) => `<button class="lin" data-a="soueu" data-p="${p.id}"><span class="c"><b>${esc(p.nome)}</b></span>${p.id === souEu() ? '<span class="tx">É você</span>' : ''}</button>`).join('')}<label class="r" for="q-nome">Não está na lista?</label><input id="q-nome" maxlength="40" autocomplete="off" placeholder="Seu nome"><button class="bt b2" data-a="entrar">Entrar</button>`
-    : `<label class="r" for="q-nome">Seu nome</label><input id="q-nome" maxlength="40" autocomplete="off"><label class="r" for="q-gente">Quem mais vai</label><textarea id="q-gente" style="font-size:16px;word-break:normal" placeholder="Um nome por linha, ou separados por vírgula"></textarea><p class="s" style="margin-top:6px">Coloque a turma toda já. Assim "todos" vale para todo mundo, e cada um só toca no próprio nome quando entrar.</p><button class="bt" data-a="entrar">Começar</button>`);
+  folha('quem', 'Quem é você?', ps.length ? `<p class="s">Só para o app saber de quem é este celular.</p>${ps.map((p) => `<button class="lin" data-a="soueu" data-p="${p.id}">${rosto(p)}<span class="c"><b>${esc(p.nome)}</b></span>${p.id === souEu() ? '<span class="tx">É você</span>' : ''}</button>`).join('')}<label class="r" for="q-nome">Não está na lista?</label><input id="q-nome" maxlength="40" autocomplete="off" placeholder="Seu nome"><button class="bt b2" data-a="entrar">Entrar</button>`
+    : `<label class="r" for="q-nome">Seu nome</label><input id="q-nome" maxlength="40" autocomplete="off"><label class="r" for="q-gente">Quem mais vai</label><textarea id="q-gente" style="font-size:16px;word-break:normal" placeholder="Um nome por linha, ou separados por vírgula"></textarea><p class="s" style="margin-top:6px">Coloque a turma toda já. Cada nome vira um cartão para marcar na hora de lançar, e cada um só toca no próprio nome quando entrar.</p><button class="bt" data-a="entrar">Começar</button>`);
 }
 function telaTurma() {
   if (!souEu()) return telaQuem();
-  folha('turma', 'Turma', `${pessoas().map((p) => `<button class="lin" data-a="pessoa" data-p="${p.id}"><span class="c"><b>${esc(p.nome)}${p.id === souEu() && p.nome !== 'Você' ? ' (você)' : ''}</b><small>${p.pix ? 'Pix: ' + esc(p.pix) : 'Sem chave Pix'}</small></span><span class="tx">Editar</span></button>`).join('')}<button class="bt b2" data-a="pessoa">Adicionar pessoa</button>${PREVIA ? '' : '<button class="bt" data-a="copialink">Copiar link da viagem</button><p class="s" style="margin-top:8px">Quem tiver o link vê e muda as contas. Mande só para a turma.</p>'}<button class="tx" data-a="quem">Não sou ${esc(nome(eu))}</button>`);
+  folha('turma', 'Turma', `${pessoas().map((p) => `<button class="lin" data-a="pessoa" data-p="${p.id}">${rosto(p)}<span class="c"><b>${esc(p.nome)}${p.id === souEu() && p.nome !== 'Você' ? ' (você)' : ''}</b><small>${p.pix ? 'Pix: ' + esc(p.pix) : 'Sem chave Pix'}</small></span><span class="tx">Editar</span></button>`).join('')}<button class="bt b2" data-a="pessoa">Adicionar pessoa</button>${PREVIA ? '' : '<button class="bt" data-a="copialink">Copiar link da viagem</button><p class="s" style="margin-top:8px">Quem tiver o link vê e muda as contas. Mande só para a turma.</p>'}<button class="tx" data-a="quem">Não sou ${esc(nome(eu))}</button>`);
 }
 function telaPessoa(p) {
   folha('pessoa', p ? 'Editar pessoa' : 'Adicionar pessoa', `<label class="r" for="p-nome">Nome</label><input id="p-nome" maxlength="40" autocomplete="off" value="${esc(p?.nome || '')}"><label class="r" for="p-pix">Chave Pix, se quiser</label><input id="p-pix" maxlength="80" autocomplete="off" value="${esc(p?.pix || '')}"><p class="s" style="margin-top:6px">A turma toda vê a chave.</p><p class="erro" id="p-erro" role="status"></p><button class="bt" data-a="salvapessoa" data-p="${p?.id || ''}">Salvar</button>${p ? `<button class="bt b2 ap" data-a="tirapessoa" data-p="${p.id}">Tirar da viagem</button>` : ''}`);
@@ -271,9 +270,9 @@ const A = {
   copialink: () => copiar(location.origin + location.pathname + '#' + codigo, 'Link copiado. Cole no grupo.'),
   lancar: () => { if (!souEu()) return telaQuem(); abrirNovo(novoRasc()); irPara('g-total'); },
   ver: (d) => telaVer(d.id), editar: (d) => { abrirNovo(novoRasc(regs.get(d.id))); F.scrollTop = 0; },
-  cat: (d) => { rasc.cat = d.v; telaGasto(); }, paga: (d) => { rasc.um = d.v; telaGasto(); }, modo: (d) => { rasc.modo = d.v; telaGasto(); F.scrollTop = 0; },
+  cat: (d) => { rasc.cat = d.v; telaGasto(); }, paga: (d) => { rasc.um = d.v; telaGasto(); }, modo: (d) => { rasc.modo = d.v; telaGasto(); },
   divide: (d) => { const q = rasc.quem, k = q.indexOf(d.v); rasc.quem = k < 0 ? [...q, d.v] : q.filter((p) => p !== d.v); telaGasto(); }, ninguem: () => { rasc.quem = rasc.quem.length ? [] : todosIds(); telaGasto(); },
-  multipaga: () => { if (!rasc.multi) { rasc.multi = true; rasc.pagou = { [rasc.um]: rasc.total }; } telaGasto(); F.scrollTop = 0; }, umpaga: () => { rasc.multi = false; telaGasto(); },
+  multipaga: () => { if (!rasc.multi) { rasc.multi = true; rasc.pagou = { [rasc.um]: rasc.total }; } telaGasto(); }, umpaga: () => { rasc.multi = false; telaGasto(); },
   menos: (d) => passo(d.p, -50), somar: (d) => passo(d.p, 50),
   resto: () => {
     const g = montar(rasc), o = rasc[rasc.modo], vaz = naTela(rasc).map((p) => p.id).filter((p) => !(C.lerValor(o[p]) > 0)), f = (rasc.modo === 'pct' ? 10000 : g.total) - C.soma(g.div.v);
@@ -285,13 +284,7 @@ const A = {
   dez: () => { const s = rasc.itens.reduce((a, i) => a + (C.lerValor(i.v) || 0), 0); if (!s) return avisar('Coloque o valor dos itens primeiro.'); rasc.total = num(Math.round(s * 1.1)); telaGasto(); avisar('Total agora: ' + C.brl(Math.round(s * 1.1))); },
   salvar: () => {
     if (!C.lerValor(rasc.total)) { previa(true); return irPara('g-total'); } if (rasc.modo === 'itens') { const l = rasc.itens.filter((i) => C.lerValor(i.v) || i.n); if (l.length) rasc.itens = l; }
-    const g = previa(true); if (!g) return; if (!g.desc) g.desc = 'Gasto'; const novo = rasc.novo; fechar(); if (novo) { aba = 'gastos'; busca = ''; } dizSalvo(gravar(g), novo ? 'Gasto lançado' : 'Gasto atualizado');
-  },
-  rapido: () => {
-    if (!souEu()) return telaQuem(); const r = C.interpretar(rapido.trim(), souEu(), pessoas()); if (!r || r.erro) { $('r-diz').textContent = r?.erro ? maiusc(r.erro) + '.' : 'Comece pelo valor, como em 50 todos.'; return $('rapido').focus(); }
-    const id = novoId(), m = souEu(); rapido = ''; $('rapido').blur(); $('rapido').value = '';
-    const deu = gravar(r.acerto ? { id, t: 'acerto', ...r.acerto, data: hoje() } : { id, t: 'gasto', desc: r.gasto.desc || 'Gasto', cat: C.categoria(r.gasto.desc), data: hoje(), total: r.gasto.total, pagou: { [m]: r.gasto.total }, modo: 'igual', div: { quem: r.gasto.quem } });
-    dizSalvo(deu, r.acerto ? 'Pagamento anotado' : 'Gasto lançado', () => { const a = regs.get(id); if (a) gravar({ ...a, x: 1 }); });
+    const g = previa(true); if (!g) return; if (!g.desc) g.desc = 'Gasto'; const novo = rasc.novo; fechar(); if (novo) { aba = 'gastos'; busca = ''; } dizSalvo(gravar(g), novo ? 'Gasto lançado' : 'Gasto atualizado', novo ? () => { const a = regs.get(g.id); if (a) gravar({ ...a, x: 1 }); } : null);
   },
   apagar: (d) => { const a = { ...regs.get(d.id) }; fechar(); gravar({ ...a, x: 1 }); avisar('Apagado', () => gravar(a)); },
   acertar: (d) => telaAcerto({ de: d.de, para: d.para, v: +d.v }), veracerto: (d) => telaAcerto(regs.get(d.id)),
@@ -300,15 +293,20 @@ const A = {
 };
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) A[b.dataset.a](b.dataset); else if (e.target === F && tipoFolha !== 'gasto') fechar(); });
 document.addEventListener('input', (e) => {
-  const t = e.target, d = t.dataset; if (t.id === 'busca') { busca = t.value; return listar(); } if (t.id === 'rapido') { rapido = t.value; $('r-diz').innerHTML = dizRapido(); return; }
+  const t = e.target, d = t.dataset; if (t.id === 'busca') { busca = t.value; return listar(); }
   if (!d.k || !rasc) return; const r = rasc; if (d.k === 'itn') r.itens[+d.i].n = t.value; else if (d.k === 'itv') r.itens[+d.i].v = t.value; else if (d.p) r[d.k][d.p] = t.value; else r[d.k] = t.value; previa();
 });
-document.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || !e.target.matches?.('input')) return; if (e.target.id === 'rapido') { e.preventDefault(); A.rapido(); } else if (e.target.id === 'cod') A.usarcodigo(); else if (e.target.closest('#folha')) { e.preventDefault(); e.target.blur(); } });
+document.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || !e.target.matches?.('input')) return; if (e.target.id === 'cod') A.usarcodigo(); else if (e.target.closest('#folha')) { e.preventDefault(); e.target.blur(); } });
 
 // ---------- começo ----------
 addEventListener('hashchange', () => location.reload());
-// Guarda a página no celular para o app abrir também sem internet.
-if (!PREVIA && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Guarda a página no celular para o app abrir também sem internet. Se sair versão nova, troca sozinho quando não há nada aberto.
+let trocar = false; const trocaJa = () => { if (trocar && !F.open && document.activeElement?.id !== 'busca') { trocar = false; location.reload(); } };
+if (!PREVIA && 'serviceWorker' in navigator) {
+  const sw = navigator.serviceWorker, tinha = !!sw.controller; let reg = null; sw.register('sw.js').then((r) => { reg = r; }).catch(() => {});
+  sw.addEventListener('controllerchange', () => { if (tinha) { trocar = true; trocaJa(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) reg?.update().catch(() => {}); }); F.addEventListener('close', () => setTimeout(trocaJa, 300));
+}
 if (PREVIA) { C.receber(regs, exemplo(), pend); eu = 'exv'; conectou = true; } else carregar();
 desenhar();
 if (!PREVIA && codigo) {

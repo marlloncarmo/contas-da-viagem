@@ -168,39 +168,7 @@
   const DICAS = [['bebida', /\b(bar\b|barzinho|cervej|chop|drink|bebida|caipi|vinho|gelo|agua|refri|balada)/], ['mercado', /\b(mercad|supermerc|padaria|hortifruti|carne|churrasc|compras)/], ['hospedagem', /\b(hotel|pousada|airbnb|casa|aluguel|hosped|diaria|chale|hostel)/], ['transporte', /\b(uber|99|taxi|gasolina|combust|pedagio|estaciona|onibus|passagem|aviao|voo|carro|barca|balsa|alcool)/], ['passeio', /\b(passeio|ingresso|entrada|show|parque|trilha|museu|mergulho|barco|tour|festa)/], ['comida', /\b(almoco|janta|jantar|cafe|lanche|pizza|hamburg|restaurante|comida|sorvete|acai|ifood|pastel|marmita|peixe)/]];
   const categoria = (desc) => (DICAS.find(([, r]) => r.test(plano(desc))) || ['outros'])[0];
 
-  // ---- lançar numa linha: "50 todos", "50 João, Maria", "paguei 50 Marta" ----
   const plano = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
-  // Acha a pessoa pelo nome inteiro ou pelo primeiro nome, se só uma tiver esse nome.
-  function achar(nome, ps) {
-    const n = plano(nome).replace(/^@/, ''); if (!n) return null;
-    const um = (f) => { const l = ps.filter(f); return l.length === 1 ? l[0].id : null; };
-    return um((p) => plano(p.nome) === n) || um((p) => plano(p.nome).split(' ')[0] === n) || (n.includes(' ') ? um((p) => plano(p.nome) === n.split(' ')[0]) : null);
-  }
-  function interpretar(txt, autor, ps) {
-    const [l1, ...resto] = txt.split('\n'), desc2 = resto.join(' ').trim().slice(0, 80);
-    const m = /^\s*(paguei\s+)?(?:R\$\s*)?(\d[\d.,]*)\s*(?:reais|real)?(?=[\s:,-]|$)\s*[-:,]?\s*(.*)$/i.exec(l1);
-    if (!m) return null;
-    const total = lerValor(m[2].replace(/[.,]+$/, '')); let r = m[3].trim(), desc = desc2;
-    if (!total || /^:?\d/.test(r) || /^[\d.,]*\s*:\d/.test(l1.trim())) return null;
-    if (!r) return { erro: 'faltou dizer quem divide' };
-    const corte = /^(.*?)(?:\s+-\s+|\s*\()(.+?)\)?$/.exec(r); if (corte) { r = corte[1]; desc = desc || corte[2]; }
-    if (m[1]) { r = r.replace(/^(?:(?:para|pra|pro|ao|a|à|o)\s+)+/i, ''); const p = achar(r, ps); return !p ? { erro: 'não sei quem é ' + r, faltam: [r] } : p === autor ? { erro: 'pagamento para si mesmo' } : { acerto: { de: autor, para: p, v: total } }; }
-    const nomes = (s) => s.split(/\s*[,;+&]\s*|\s+e\s+/i).map((x) => x.trim()).filter(Boolean);
-    const lista = (s) => { const ok = [], faltam = []; for (const x of nomes(s)) { const p = plano(x) === 'eu' ? autor : achar(x, ps); if (p) ok.push(p); else faltam.push(x); } return { ok: [...new Set(ok)], faltam }; };
-    r = r.replace(/^(?:é|e|para|pra|=)\s+/i, '');
-    const t = /^(?:todos|todas|todo mundo|geral)\b[\s,.:!]*(.*)$/i.exec(r); let quem;
-    if (t) {
-      quem = ps.map((p) => p.id); const men = /^(?:menos|exceto|fora)\s+(.+)$/i.exec(t[1]);
-      if (men) { const x = lista(men[1]); if (x.faltam.length) return { erro: 'não sei quem é ' + x.faltam.join(', '), faltam: x.faltam }; quem = quem.filter((p) => !x.ok.includes(p)); } else desc = desc || t[1];
-    } else {
-      const x = lista(r); if (x.faltam.length) return { erro: 'não sei quem é ' + x.faltam.join(', '), faltam: x.faltam }; quem = x.ok;
-      // "50 Ana, Beto lanche": o que sobra depois do último nome é a descrição.
-      const [primeiro, ...sobra] = nomes(r).at(-1)?.split(/\s+/) || [], p = sobra.length && ps.find((y) => y.id === achar(primeiro, ps));
-      if (p && plano(p.nome) === plano(primeiro).replace(/^@/, '')) desc = desc || sobra.join(' ');
-    }
-    if (!quem.length) return { erro: 'não sobrou ninguém para dividir' };
-    return { gasto: { total, quem, desc: desc.slice(0, 80) } };
-  }
-  const api = { soma, lerValor, brl, numero, repartir, dividir, fechar, saldos, simplificar, diretas, limpar, receber, achar, interpretar, categoria, plano };
+  const api = { soma, lerValor, brl, numero, repartir, dividir, fechar, saldos, simplificar, diretas, limpar, receber, categoria, plano };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else raiz.Conta = api;
 })(typeof self !== 'undefined' ? self : this);
