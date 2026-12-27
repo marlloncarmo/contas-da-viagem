@@ -192,7 +192,12 @@
     if (t) {
       quem = ps.map((p) => p.id); const men = /^(?:menos|exceto|fora)\s+(.+)$/i.exec(t[1]);
       if (men) { const x = lista(men[1]); if (x.faltam.length) return { erro: 'não sei quem é ' + x.faltam.join(', '), faltam: x.faltam }; quem = quem.filter((p) => !x.ok.includes(p)); } else desc = desc || t[1];
-    } else { const x = lista(r); if (x.faltam.length) return { erro: 'não sei quem é ' + x.faltam.join(', '), faltam: x.faltam }; quem = x.ok; }
+    } else {
+      const x = lista(r); if (x.faltam.length) return { erro: 'não sei quem é ' + x.faltam.join(', '), faltam: x.faltam }; quem = x.ok;
+      // "50 Ana, Beto lanche": o que sobra depois do último nome é a descrição.
+      const [primeiro, ...sobra] = nomes(r).at(-1)?.split(/\s+/) || [], p = sobra.length && ps.find((y) => y.id === achar(primeiro, ps));
+      if (p && plano(p.nome) === plano(primeiro).replace(/^@/, '')) desc = desc || sobra.join(' ');
+    }
     if (!quem.length) return { erro: 'não sobrou ninguém para dividir' };
     return { gasto: { total, quem, desc: desc.slice(0, 80) } };
   }
